@@ -122,7 +122,7 @@ from
         case when agreement_id = '' then null else agreement_id end as agreement_id,
         term_id,
         case when term_type = '' then null else term_type end as term_type,
-        term_configuration,
+        case when term_configuration = '' then null else term_configuration end as term_configuration,
         valid_from,
         delete_date,
         row_number() over (partition by agreement_id, term_id, valid_from order by from_iso8601_timestamp(update_date) desc) as row_num
@@ -289,6 +289,9 @@ select
     recipient_account_id,
     offer_id,
     usage_rate_per_unit_in_pricing_currency as usage_rate_per_unit,
+    -- Gross rate = before any discount; null (not 0) on rows dated before it was populated.
+    -- Not cast, so it keeps the same type and formatting as usage_rate_per_unit above.
+    case when cast(gross_usage_rate_per_unit_in_pricing_currency as varchar) = '' then null else gross_usage_rate_per_unit_in_pricing_currency end as gross_usage_rate_per_unit,
     charge_item_description
 from
     (
@@ -312,6 +315,7 @@ from
         recipient_account_id,
         offer_id,
         usage_rate_per_unit_in_pricing_currency,
+        gross_usage_rate_per_unit_in_pricing_currency,
         charge_item_description,
         row_number() over (partition by usage_feed_id, valid_from order by from_iso8601_timestamp(update_date) desc) as row_num
     from
@@ -713,6 +717,7 @@ select
     currency,
     charge_item_description,
     usage_rate_per_unit,
+    gross_usage_rate_per_unit,
     usage_units,
     estimated_revenue,
     region,
@@ -743,6 +748,7 @@ SELECT
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -788,6 +794,7 @@ select
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -838,6 +845,7 @@ select
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -906,6 +914,7 @@ select
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -974,6 +983,7 @@ select
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -1048,6 +1058,7 @@ select
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -1152,6 +1163,7 @@ select
     usage_lines.currency,
     usage_lines.charge_item_description,
     usage_lines.usage_rate_per_unit,
+    usage_lines.gross_usage_rate_per_unit,
     usage_lines.usage_units,
     usage_lines.estimated_revenue,
     usage_lines.region,
@@ -1402,7 +1414,10 @@ SELECT
     -- ISV Info --
     ---------------------
     usage_lines.manufacturer_aws_account_id as isv_aws_account_id,
-    coalesce(usage_lines.manufacturer_company_name, 'Not available') AS isv_company_name
+    coalesce(usage_lines.manufacturer_company_name, 'Not available') AS isv_company_name,
+
+    -- Gross rate (before any discount), appended last so existing columns keep their positions.
+    usage_lines.gross_usage_rate_per_unit
 FROM
     usage_line_items_enriched_with_address as usage_lines
     left join agreement_with_all_accepted_term_types as terms on
